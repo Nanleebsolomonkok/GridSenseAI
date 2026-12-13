@@ -4,6 +4,12 @@ data/processed/*
 !data/raw/.gitkeep
 !data/processed/.gitkeep
 
+data/raw/*
+data/processed/*
+!data/processed/live_telemetry_stream.parquet
+!data/processed/gridsense_features_v1.parquet
+
+
 # Python environments & caches
 .venv/
 venv/
