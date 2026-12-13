@@ -1,0 +1,13 @@
+version: "3.9"
+
+services:
+  gridsense-api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    container_name: gridsense-api
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
