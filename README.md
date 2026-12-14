@@ -1,10 +1,5 @@
 # ⚡ GridSense AI: Probabilistic Electricity Forecasting, SHAP Explainability & ESS Battery Arbitrage
 
-[![Python 3.10+](https://shields.io)](https://python.org)
-[![FastAPI](https://shields.io)](https://tiangolo.com)
-[![XGBoost](https://shields.io)](https://readthedocs.io)
-[![Next.js](https://shields.io)](https://nextjs.org)
-[![License: MIT](https://shields.io)](LICENSE)
 
 **GridSense AI** is an end-to-end, decoupled machine learning and energy optimization platform designed to forecast short-horizon electricity demand, quantify peak-load risk using **probabilistic quantile regression (`P10 / P50 / P90`)**, audit predictions in real time via **Game-Theoretic SHAP values**, and optimize **Energy Storage System (ESS) battery dispatch** against Time-of-Use (ToU) tariffs in Ghana Cedis (**GHS**).
 
