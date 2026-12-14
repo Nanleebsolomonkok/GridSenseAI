@@ -28,6 +28,8 @@ ML_STATE = {}
 
 # Ring buffer keeping the most recent 100 structured system logs for the 'System Logs' tab
 SYSTEM_LOGS = deque(maxlen=100)
+TELEMETRY_CURSOR = {"offset": 0}
+
 
 
 def log_event(level: str, component: str, message: str):
@@ -287,12 +289,29 @@ def generate_24h_forecast(req: ForecastRequest):
 
 
 @app.get("/api/v1/telemetry/live")
-def get_live_telemetry(window_minutes: int = 60):
+def get_live_telemetry(window_minutes: int = 60, step_minutes: int = 15):
     """
-    Powers the 'Live Telemetry' tab: returns high-resolution active/reactive power,
-    AC Power Factor (cos phi), voltage stability, and 4-feeder circuit breakdown.
+    Powers the 'Live Telemetry' tab with a continuous rolling playback cursor:
+      - Advances forward by `step_minutes` (default 15 mins) on every Refresh or Auto-15s poll.
+      - Uses modular wrap-around indexing across the 1,440-minute buffer so active HVAC,
+        Kitchen, and Laundry circuit spikes cycle dynamically in real time.
     """
-    df = ML_STATE["live_stream"].iloc[-window_minutes:]
+    full_stream = ML_STATE["live_stream"]
+    total_rows = len(full_stream)
+
+    # Advance cursor smoothly through the 24-hour minute-by-minute recording
+    current_offset = TELEMETRY_CURSOR["offset"]
+    TELEMETRY_CURSOR["offset"] = (current_offset + step_minutes) % total_rows
+
+    # Compute the sliding window [end_idx - window_minutes : end_idx] with wrap-around protection
+    end_idx = window_minutes + current_offset
+    if end_idx <= total_rows:
+        df = full_stream.iloc[end_idx - window_minutes : end_idx]
+    else:
+        # Wrap cleanly from the end of the 24h buffer back to the beginning
+        overflow = end_idx - total_rows
+        df = pd.concat([full_stream.iloc[end_idx - window_minutes :], full_stream.iloc[:overflow]])
+
     latest = df.iloc[-1]
 
     ac_metrics = compute_ac_power_metrics(
@@ -301,14 +320,11 @@ def get_live_telemetry(window_minutes: int = 60):
         voltage_v=float(latest["Voltage"]),
     )
 
-    # Conservation of energy feeder breakdown (converting Wh/min to kW: * 60 / 1000)
+    # Conservation of active power feeder breakdown (converting Wh/min to kW: * 60 / 1000)
     sub1_kw = float(latest["Sub_metering_1"]) * 60.0 / 1000.0
     sub2_kw = float(latest["Sub_metering_2"]) * 60.0 / 1000.0
     sub3_kw = float(latest["Sub_metering_3"]) * 60.0 / 1000.0
-    unmetered_kw = max(
-        0.0,
-        float(latest["Global_active_power"]) - (sub1_kw + sub2_kw + sub3_kw)
-    )
+    unmetered_kw = max(0.0, float(latest["Global_active_power"]) - (sub1_kw + sub2_kw + sub3_kw))
 
     series = [
         {
@@ -320,7 +336,11 @@ def get_live_telemetry(window_minutes: int = 60):
         for idx, row in df.iterrows()
     ]
 
-    log_event("INFO", "telemetry.stream", f"GET /api/v1/telemetry/live | window={window_minutes}m")
+    log_event(
+        "INFO",
+        "telemetry.stream",
+        f"GET /api/v1/telemetry/live | ts={df.index[-1].strftime('%H:%M')} | active={ac_metrics['active_kw']} kW",
+    )
 
     return {
         "latest_metrics": ac_metrics,
@@ -334,6 +354,7 @@ def get_live_telemetry(window_minutes: int = 60):
         ],
         "stream": series,
     }
+
 
 
 @app.get("/api/v1/drift/audit")
